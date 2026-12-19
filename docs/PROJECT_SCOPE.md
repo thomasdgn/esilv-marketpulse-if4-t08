@@ -16,9 +16,7 @@ We plan to use Yahoo Finance for all three series.
 | Microsoft | `MSFT` | Nasdaq |
 | S&P 500 | `^GSPC` | U.S. equity index |
 
-We will use one year of daily data and compare the three series on dates
-where all three have a price. We still need to decide which price field
-to use and how to handle dividends.
+We use Yahoo Finance’s Close field for a price-return comparison that excludes dividends. Missing prices are left blank. The performance calculations use only dates with a closing price for all three series.
 
 ## Dashboard
 
