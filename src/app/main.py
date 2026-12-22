@@ -3,6 +3,7 @@
 import logging
 from dataclasses import dataclass, field
 from functools import lru_cache
+from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -27,6 +28,12 @@ INSUFFICIENT_DATA_MESSAGE = (
     "The selected range has fewer than two shared trading dates. "
     "Please choose a wider range."
 )
+
+SERIES_COLORS = {
+    "NVDA": "#087f5b",
+    "MSFT": "#1d4ed8",
+    BENCHMARK: "#475569",
+}
 
 
 @dataclass
@@ -79,14 +86,23 @@ def build_view(
                 y=comparison.base_100[symbol],
                 mode="lines",
                 name=LABELS.get(symbol, symbol),
+                line={
+                    "color": SERIES_COLORS.get(symbol, "#475569"),
+                    "width": 2.5,
+                    "dash": "dash" if symbol == BENCHMARK else "solid",
+                },
+                hovertemplate="%{y:.1f}",
             )
         )
     figure.update_layout(
-        title="Performance rebased to 100 on the first shared date",
-        xaxis_title="Date",
+        template="plotly_white",
         yaxis_title="Base 100",
         hovermode="x unified",
+        legend={"orientation": "h", "x": 0, "y": 1.02, "yanchor": "bottom"},
+        margin={"l": 58, "r": 18, "t": 52, "b": 42},
+        font={"color": "#172033"},
     )
+    figure.update_yaxes(gridcolor="#e8edf4", automargin=True)
 
     last_cumulative = comparison.cumulative_performance.iloc[-1]
     last_gap = comparison.gap_vs_benchmark.iloc[-1]
@@ -118,36 +134,69 @@ def load_view(start_date: str | None, end_date: str | None) -> DashboardView:
     return build_view(prices, start_date, end_date)
 
 
-def format_kpi(kpi: dict) -> html.Div:
-    """One KPI card: cumulative return in %, gap in percentage points."""
-    lines = [
-        html.H3(kpi["label"]),
-        html.P(f"Cumulative price return: {kpi['cumulative_return']:+.1%}"),
-    ]
-    if kpi["gap_pp"] is None:
-        lines.append(html.P("Benchmark"))
-    else:
-        lines.append(html.P(f"Gap vs S&P 500: {kpi['gap_pp']:+.1f} pp"))
-    return html.Div(lines, className="kpi")
+def format_kpi(kpi: dict) -> html.Article:
+    """Display one series and its performance over the selected period."""
+    gap = kpi["gap_pp"]
+    detail = "Benchmark" if gap is None else f"{gap:+.1f} pp vs S&P 500"
+
+    return html.Article(
+        [
+            html.H2(kpi["label"], className="kpi-name"),
+            html.P(f"{kpi['cumulative_return']:+.1%}", className="kpi-value"),
+            html.P("Cumulative price return", className="muted"),
+            html.P(detail, className="kpi-detail"),
+        ],
+        className="kpi",
+        style={"borderTopColor": SERIES_COLORS.get(kpi["symbol"], "#475569")},
+    )
 
 
-app = Dash(__name__)
+app = Dash(
+    __name__,
+    title="MarketPulse",
+    assets_folder=str(Path(__file__).with_name("assets")),
+    meta_tags=[{"name": "viewport", "content": "width=device-width, initial-scale=1"}],
+)
 server = app.server
 
 app.layout = html.Main(
     [
-        html.H1("MarketPulse"),
-        html.P("NVIDIA and Microsoft compared with the S&P 500"),
-        html.P(DATA_LABEL),
-        html.Label("Date range", htmlFor="date-range"),
-        dcc.DatePickerRange(
-            id="date-range", display_format="YYYY-MM-DD", clearable=True
+        html.Header(
+            [
+                html.H1("MarketPulse"),
+                html.P("NVIDIA and Microsoft compared with the S&P 500"),
+            ],
+            className="page-header",
         ),
-        html.P(id="message"),
-        html.P(id="period"),
-        dcc.Graph(id="chart"),
-        html.Div(id="kpis"),
-    ]
+        html.Div(
+            [
+                html.Fieldset(
+                    [
+                        html.Legend("Date range"),
+                        dcc.DatePickerRange(
+                            id="date-range",
+                            display_format="YYYY-MM-DD",
+                            clearable=True,
+                        ),
+                    ],
+                    className="date-filter",
+                ),
+                html.P(id="period", className="muted"),
+            ],
+            className="toolbar",
+        ),
+        html.P(id="message", className="notice", role="status"),
+        html.Div(id="kpis", className="kpi-grid"),
+        html.Section(
+            [
+                html.H2("Performance"),
+                html.P(DATA_LABEL, className="muted"),
+                dcc.Graph(id="chart", responsive=True, config={"displaylogo": False}),
+            ],
+            className="chart-panel",
+        ),
+    ],
+    className="dashboard",
 )
 
 
